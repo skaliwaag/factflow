@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../overlay.css">
+<style>body{background:#e9e6df;font-family:Georgia;padding:40px;height:1400px}</style>
+<script>
+// Mock FEC so the Money tab renders offline
+window.fetch = async (url) => {
+  const u = String(url);
+  const body = u.includes('/candidate/P80001571/') ? {results:[{candidate_id:'P80001571',name:'TRUMP, DONALD J.',party:'REP',state:'US',office:'P',incumbent_challenge:'I'}]}
+    : u.includes('/candidates/totals/') ? {results:[{cycle:2024,receipts:388000000,individual_itemized_contributions:150000000,other_political_committee_contributions:12000000}]}
+    : u.includes('/candidates/?q=') ? {results:[{candidate_id:'S4VT00033',name:'SANDERS, BERNARD',party:'IND',state:'VT',office:'S',incumbent_challenge:'I',has_raised_funds:true,active_through:2024}]}
+    : {results:[]};
+  return { ok:true, status:200, json: async () => body };
+};
+</script></head><body><h1>FactFlow preview page</h1><p>Offline test harness. FEC calls are mocked with placeholder numbers, so Money figures here are NOT real. Legal record data is the real shipped dataset.</p>
+<script src="../core/util.js"></script><script src="../core/registry.js"></script>
+<script src="../modules/fec/module.js"></script><script src="../modules/legal-record/data.js"></script>
+<script src="../modules/legal-record/module.js"></script><script src="../content.js"></script>
+</body></html>
