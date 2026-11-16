@@ -1,0 +1,12 @@
+{
+  "name": "factflow",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Public-record transparency overlay (Chrome extension). No runtime dependencies.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "validate": "node tools/validate-data.mjs",
+    "check": "node --check config.example.js && node --check core/util.js && node --check core/registry.js && node --check modules/fec/logic.js && node --check modules/fec/module.js && node --check modules/legal-record/module.js && node --check content.js",
+    "ci": "npm run check && npm test && npm run validate"
+  }
+}

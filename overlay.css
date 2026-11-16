@@ -247,6 +247,8 @@
   align-items: baseline;
 }
 .ff-total-label { font-size: 10px; color: #7A88A8; }
+.ff-asof { font-size: 10px; color: #7A88A8; margin-top: 6px; }
+.ff-warn { font-size: 11px; line-height: 1.45; color: #FFD27A; border-left: 2px solid #FFD27A; padding: 4px 0 4px 8px; margin-top: 8px; }
 .ff-total-val   { font-size: 18px; font-weight: 600; color: #4A8FFF; letter-spacing: -0.01em; }
 
 /* ── STATES ── */

@@ -1,6 +1,7 @@
 // FactFlow modules/fec/module.js
-// "Money" tab: FEC candidate lookup and totals, with optional OpenSecrets
-// donor/sector breakdown and Congress.gov enrichment when keys are present.
+// "Money" tab: FEC candidate lookup and totals, with optional Congress.gov
+// enrichment when a key is present. (OpenSecrets code removed in v0.2.1:
+// OpenSecrets discontinued its API on 2025-04-15.)
 // Ported from the v9 content.js. Changes from v9:
 //   - all API text is escaped before rendering
 //   - office "P" now renders as President (v9 labeled everyone Senator or Representative)
@@ -13,24 +14,24 @@
   const esc = FF.esc;
   const fmt = FF.fmtMoney;
 
-  // ── CONFIG ─────────────────────────────────────────────────────────────────
-  const CONGRESS_GOV_KEY = 'DqLkCTRq98MRC6DrpGzbQMCCd6JQRRbmtg6nKtb8';
-  const FEC_KEY = 'bkcPMNFJNkhcRN7tRRj9dBGgdtdcgQjmqNjmwGhW'; 
+  // ── API KEYS ───────────────────────────────────────────────────────────────
+  // Keys live in config.js (not in Git). Copy config.example.js to config.js
+  // and paste your keys there.
+  const CFG = FF.config || {};
+  const FEC_KEY          = CFG.FEC_KEY || 'PASTE_FEC_KEY_HERE';
+  const CONGRESS_GOV_KEY = CFG.CONGRESS_GOV_KEY || 'PASTE_CONGRESS_KEY_HERE';
+  // ───────────────────────────────────────────────────────────────────────────
+
+  // If no key was pasted, fall back to the public demo key (rate-limited).
+  const FEC_API_KEY = FEC_KEY.startsWith('PASTE_') ? 'DEMO_KEY' : FEC_KEY;
 
   const CONGRESS_BASE = 'https://api.congress.gov/v3';
   const FEC_BASE = 'https://api.open.fec.gov/v1';
 
   const OFFICE = { S: 'Senate', H: 'House', P: 'President' };
 
-  function titleCase(s) {
-    return String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
-  }
-
-  // FEC names look like "TRUMP, DONALD J." or "SANDERS, BERNARD"
-  function displayFromFec(name) {
-    const [last, first] = String(name || '').split(',').map((s) => s.trim());
-    return first ? `${titleCase(first)} ${titleCase(last)}` : titleCase(name);
-  }
+  const L = FF.fecLogic;
+  const displayFromFec = L.displayFromFec;
 
   function normalizeCandidate(c) {
     return {
@@ -46,7 +47,7 @@
 
   // ── STEP 1: FIND THE CANDIDATE ─────────────────────────────────────────────
   async function fetchCandidateById(id) {
-    const res = await fetch(`${FEC_BASE}/candidate/${encodeURIComponent(id)}/?api_key=${FEC_KEY}`);
+    const res = await fetch(`${FEC_BASE}/candidate/${encodeURIComponent(id)}/?api_key=${FEC_API_KEY}`);
     if (!res.ok) throw new Error(`FEC candidate ${res.status}`);
     const data = await res.json();
     const c = data?.results?.[0];
@@ -54,29 +55,20 @@
   }
 
   async function searchCandidate(query) {
-    const url = `${FEC_BASE}/candidates/?q=${encodeURIComponent(query)}&api_key=${FEC_KEY}&per_page=20&sort=-receipts`;
+    const url = `${FEC_BASE}/candidates/?q=${encodeURIComponent(query)}&api_key=${FEC_API_KEY}&per_page=20&sort=-receipts`;
     const res = await fetch(url);
     if (!res.ok) throw new Error(`FEC search ${res.status}`);
     const results = (await res.json())?.results;
     if (!results || results.length === 0) return null;
 
-    const tokens = FF.normalizeName(query).split(' ').filter(Boolean);
-    const scored = results
-      .filter((r) => {
-        const n = FF.normalizeName(r.name);
-        return tokens.every((t) => n.includes(t));
-      })
-      .map((r) => ({ r, score: (r.has_raised_funds ? 1000 : 0) + (r.active_through || 0) }))
-      .sort((a, b) => b.score - a.score);
-
     // No token match means the search matched something unrelated. Say so
     // rather than showing the wrong person's money.
-    if (!scored[0]) return null;
-    return normalizeCandidate(scored[0].r);
+    const best = L.pickCandidate(results, query);
+    return best ? normalizeCandidate(best) : null;
   }
 
   async function enrichFromCongressGov(member, query) {
-    if (CONGRESS_GOV_KEY === 'YOUR_CONGRESS_GOV_KEY_HERE') return member;
+    if (!CONGRESS_GOV_KEY || CONGRESS_GOV_KEY.startsWith('PASTE_')) return member;
     try {
       const url = `${CONGRESS_BASE}/member?query=${encodeURIComponent(query)}&currentMember=true&api_key=${CONGRESS_GOV_KEY}&format=json&limit=5`;
       const res = await fetch(url);
@@ -84,7 +76,8 @@
       const members = (await res.json())?.members;
       if (!members?.length) return member;
       const q = FF.normalizeName(query);
-      const m = members.find((x) => FF.normalizeName(x.name).includes(q)) || members[0];
+      const m = members.find((x) => FF.normalizeName(x.name).includes(q));
+      if (!m) return member; // no confident match: keep FEC's state and party
       return Object.assign({}, member, {
         state: m.state || member.state,
         party: m.partyName === 'Republican' ? 'R' : m.partyName === 'Democratic' || m.partyName === 'Democrat' ? 'D' : member.party,
@@ -97,14 +90,25 @@
 
   // ── STEP 2: MONEY ──────────────────────────────────────────────────────────
   async function getFECTotals(member) {
-    const url = `${FEC_BASE}/candidates/totals/?candidate_id=${encodeURIComponent(member.fec_candidate_id)}&api_key=${FEC_KEY}&sort=-cycle`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`FEC totals ${res.status}`);
-    const r = (await res.json())?.results?.[0];
+    // No sort parameter: FEC rejects some sort fields with a 422.
+    // Pull every cycle on file and pick the newest one here instead.
+    const base = `${FEC_BASE}/candidates/totals/?candidate_id=${encodeURIComponent(member.fec_candidate_id)}&api_key=${FEC_API_KEY}&per_page=50`;
+    let res = await fetch(base);
+    if (res.status === 422) res = await fetch(`${base}&election_full=false`);
+    if (!res.ok) {
+      let detail = '';
+      try { detail = JSON.stringify((await res.json())?.message || '').slice(0, 120); } catch (_) {}
+      throw new Error(`FEC totals ${res.status} ${detail}`.trim());
+    }
+    const results = (await res.json())?.results || [];
+    const r = results
+      .filter((x) => (x.receipts ?? x.total_receipts ?? 0) > 0)
+      .sort((a, b) => (b.cycle || b.election_year || 0) - (a.cycle || a.election_year || 0))[0] || results[0];
     if (!r) throw new Error('No FEC totals on file');
     return {
       source: 'fec.gov',
       cycle: r.cycle,
+      coverageEnd: r.coverage_end_date || null,
       totalRaised: r.receipts ?? r.total_receipts ?? 0,
       donors: [],
       sectors: [],
@@ -116,56 +120,35 @@
     };
   }
 
-  async function getOpenSecrets(member) {
-    const legUrl = `https://www.opensecrets.org/api/?method=getLegislators&id=${encodeURIComponent(member.state)}&apikey=${OPENSECRETS_KEY}&output=json`;
-    const legislators = (await (await fetch(legUrl)).json())?.response?.legislator;
-    if (!legislators) throw new Error('No OpenSecrets legislator data');
+  // ── STEP 3: PACs (US-10) ─────────────────────────────────────────────────────
+  // Find the candidate's principal campaign committee, then list the PACs and
+  // committees that gave to it this two-year period, from itemized FEC receipts.
+  async function getPacs(member) {
+    const period = L.twoYearPeriod();
+    const cRes = await fetch(`${FEC_BASE}/candidate/${encodeURIComponent(member.fec_candidate_id)}/committees/?designation=P&per_page=20&api_key=${FEC_API_KEY}`);
+    if (!cRes.ok) throw new Error(`FEC committees ${cRes.status}`);
+    const committees = (await cRes.json())?.results || [];
+    const committee = committees.find((c) => (c.cycles || []).includes(period)) || committees[0];
+    if (!committee) return { period, committeeId: null, pacs: [] };
 
-    const last = member.last_name.toLowerCase();
-    const match = (Array.isArray(legislators) ? legislators : [legislators]).find(
-      (l) => l['@attributes']?.feccandid === member.fec_candidate_id ||
-             l['@attributes']?.lastname?.toLowerCase() === last
-    );
-    if (!match) throw new Error('No OpenSecrets match');
-    const cid = match['@attributes'].cid;
-    const cycle = 2024;
-
-    const contrib = (await (await fetch(
-      `https://www.opensecrets.org/api/?method=candContrib&cid=${cid}&cycle=${cycle}&apikey=${OPENSECRETS_KEY}&output=json`
-    )).json())?.response?.contributors?.contributor || [];
-    const donors = (Array.isArray(contrib) ? contrib : [contrib]).slice(0, 5).map((c) => ({
-      name: c['@attributes']?.org_name || 'n/a',
-      total: parseInt(c['@attributes']?.total || '0', 10),
-    }));
-
-    const sectorList = (await (await fetch(
-      `https://www.opensecrets.org/api/?method=candSector&cid=${cid}&cycle=${cycle}&apikey=${OPENSECRETS_KEY}&output=json`
-    )).json())?.response?.sectors?.sector || [];
-    const sectors = (Array.isArray(sectorList) ? sectorList : [sectorList])
-      .map((s) => ({ name: s['@attributes']?.sector_name || 'n/a', total: parseInt(s['@attributes']?.total || '0', 10) }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 4);
-    const top = sectors[0]?.total || 1;
-
-    return {
-      source: 'opensecrets.org',
-      cycle,
-      totalRaised: donors.reduce((s, d) => s + d.total, 0),
-      donors,
-      sectors: sectors.map((s) => Object.assign(s, { pct: Math.round((s.total / top) * 100) })),
-      breakdown: [],
-    };
+    const base = `${FEC_BASE}/schedules/schedule_a/?committee_id=${encodeURIComponent(committee.committee_id)}&two_year_transaction_period=${period}&per_page=100&api_key=${FEC_API_KEY}`;
+    let res = await fetch(`${base}&contributor_type=committee&sort=-contribution_receipt_amount`);
+    if (res.status === 422) res = await fetch(`${base}&is_individual=false`);
+    if (!res.ok) throw new Error(`FEC receipts ${res.status}`);
+    const rows = (await res.json())?.results || [];
+    return { period, committeeId: committee.committee_id, pacs: L.aggregatePacs(rows, 8) };
   }
 
   async function getFinance(member) {
-    if (OPENSECRETS_KEY !== 'YOUR_OPENSECRETS_KEY_HERE' && member.office !== 'P') {
-      try {
-        return await getOpenSecrets(member);
-      } catch (e) {
-        FF.log('OpenSecrets failed, falling back to FEC', e);
-      }
+    const finance = await getFECTotals(member);
+    // PACs are extra: if this lookup fails, the totals still show.
+    try {
+      finance.pacInfo = await getPacs(member);
+    } catch (e) {
+      FF.log('PAC lookup failed', e);
+      finance.pacInfo = null;
     }
-    return getFECTotals(member);
+    return finance;
   }
 
   // ── MODULE ─────────────────────────────────────────────────────────────────
@@ -199,7 +182,12 @@
     },
 
     render({ member, finance }) {
-      const cycle = finance.cycle ? `${finance.cycle} cycle` : 'Latest cycle';
+      const cycle = finance.cycle ? `Cycle ending ${finance.cycle}` : 'Latest cycle';
+      const through = finance.coverageEnd ? String(finance.coverageEnd).slice(0, 10) : '';
+      const stale = L.isStale(finance.cycle, through);
+      const asOf = through ? `<div class="ff-asof">FEC filings through ${esc(FF.fmtDate(through))}</div>` : '';
+      const warn = stale ? `
+        <div class="ff-warn" role="note">FEC's summary for this cycle stops at ${esc(FF.fmtDate(through))}, so these totals are likely incomplete. Check the filings on FEC.gov.</div>` : '';
 
       const donors = finance.donors.length ? `
         <div class="ff-block">
@@ -229,6 +217,24 @@
             <div class="ff-bar-track"><div class="ff-bar-fill" style="width:${Number(s.pct) || 0}%"></div></div>`).join('')}
         </div>` : '';
 
+      // US-10: PACs and committees that gave this two-year period
+      const p = finance.pacInfo;
+      const years = p ? `${p.period - 1}–${p.period}` : '';
+      const pacs = !p ? '' : p.pacs.length ? `
+        <div class="ff-block">
+          <div class="ff-block-label">PAC and committee money, ${esc(years)}</div>
+          ${p.pacs.map((x) => `
+            <div class="ff-row">
+              <div class="ff-row-name">${esc(x.name)}</div>
+              <div class="ff-row-val">${esc(fmt(x.total))}</div>
+            </div>`).join('')}
+          <div class="ff-asof">Largest itemized gifts to the main campaign committee</div>
+        </div>` : `
+        <div class="ff-block">
+          <div class="ff-block-label">PAC and committee money, ${esc(years)}</div>
+          <div class="ff-asof">No PAC or committee contributions itemized to the main campaign committee this period.</div>
+        </div>`;
+
       // US-25: every figure links back to its public source
       const fecId = member && member.fec_candidate_id;
       const fecUrl = fecId ? FF.safeUrl(`https://www.fec.gov/data/candidate/${encodeURIComponent(fecId)}/`) : '';
@@ -244,8 +250,9 @@
             <span class="ff-total-label">${esc(cycle)}</span>
             <span class="ff-total-val">${esc(fmt(finance.totalRaised))}</span>
           </div>
+          ${asOf}${warn}
         </div>
-        ${breakdown}${donors}${sectors}${sourceLink}`;
+        ${breakdown}${pacs}${donors}${sectors}${sourceLink}`;
     },
   });
 })();
