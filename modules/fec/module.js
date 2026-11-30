@@ -228,7 +228,7 @@
               <div class="ff-row-name">${esc(x.name)}</div>
               <div class="ff-row-val">${esc(fmt(x.total))}</div>
             </div>`).join('')}
-          <div class="ff-asof">Largest itemized gifts to the main campaign committee</div>
+          <div class="ff-asof">Largest itemized gifts to the main campaign committee in ${esc(years)} only. The PAC total above covers the whole election cycle.</div>
         </div>` : `
         <div class="ff-block">
           <div class="ff-block-label">PAC and committee money, ${esc(years)}</div>

@@ -39,6 +39,7 @@ test('returns null instead of guessing when nothing matches', () => {
 
 test('FEC names display as First Last', () => {
   assert.equal(L.displayFromFec('SANDERS, BERNARD'), 'Bernard Sanders');
+  assert.equal(L.displayFromFec('MCCONNELL, MITCH'), 'Mitch McConnell');
 });
 
 // ── Money formatting (boundary values at $1K, $1M, $1B, and bad input)

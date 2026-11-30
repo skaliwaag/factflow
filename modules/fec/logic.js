@@ -6,7 +6,9 @@
   const FF = (window.FF = window.FF || {});
 
   function titleCase(s) {
-    return String(s || '').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    return String(s || '').toLowerCase()
+      .replace(/\b[a-z]/g, (c) => c.toUpperCase())
+      .replace(/\bMc([a-z])/g, (_, c) => `Mc${c.toUpperCase()}`); // McConnell, not Mcconnell
   }
 
   // FEC names look like "TRUMP, DONALD J." or "SANDERS, BERNARD"
