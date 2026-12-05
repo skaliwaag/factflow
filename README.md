@@ -1,4 +1,4 @@
-# FactFlow (v0.3.0, Sprint 2)
+# FactFlow (v0.3.1, Sprint 2)
 
 A browser extension that shows public records about public figures in a panel on any page. Each data source is a module that adds its own tab.
 
@@ -59,6 +59,10 @@ Dockerfile                    containerized checks
 ## Changes from v9
 
 Modular architecture. All rendered text escaped (v9 inserted API and user text as raw HTML). CSS reset fixed (it was zeroing every panel padding). President candidates labeled correctly. Cycle label read from data. Multi-word name matching. Tabs with arrow-key navigation, labeled input, visible focus, AA text contrast, reduced-motion support.
+
+## v0.3.1
+
+- Removed the unused `activeTab` and `scripting` permissions (Chrome Web Store review). The panel loads as a declared content script, so it needs neither.
 
 ## Sprint 2 changes (v0.3.0)
 

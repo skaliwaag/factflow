@@ -1,12 +1,8 @@
 {
   "manifest_version": 3,
   "name": "FactFlow",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Public-record transparency overlay. Shows campaign finance and court records for public figures.",
-  "permissions": [
-    "activeTab",
-    "scripting"
-  ],
   "host_permissions": [
     "https://api.congress.gov/*",
     "https://api.open.fec.gov/*"
