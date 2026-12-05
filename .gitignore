@@ -2,3 +2,4 @@ config.js
 node_modules/
 *.zip
 .DS_Store
+Claude outputs/

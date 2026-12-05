@@ -7,15 +7,14 @@ A browser extension that shows public records about public figures in a panel on
 - **Money** (`modules/fec/`): FEC candidate totals with filing date and an incomplete-data warning, the PACs and committees that gave this two-year period (US-10), and a link to the FEC filings (US-25). Optional Congress.gov enrichment. (OpenSecrets support was removed: its API shut down April 15, 2025.)
 - **Legal record** (`modules/legal-record/`): court outcomes grouped by legal status, with timelines, the subject's stated position, sources, and Wayback Machine links. Ships as static data inside the extension, so lookups never leave the browser. See `docs/DATA_POLICY.md`.
 
-## Load in Chrome
+## Setup
 
-1. Go to `chrome://extensions` and turn on Developer mode.
-2. Click "Load unpacked" and pick this folder.
-3. Open any page. The panel appears at top right.
-
-## API keys (required before loading)
-
-Copy `config.example.js` to `config.js` and paste your keys there. `config.js` is listed in `.gitignore`, so keys never reach GitHub. With no FEC key it falls back to the rate-limited `DEMO_KEY`. Free keys: api.data.gov (FEC) and api.congress.gov. Never commit real keys.
+1. **API keys:** copy `config.example.js` to `config.js` and paste your keys between the quotes. Free keys: api.data.gov (FEC) and api.congress.gov. `config.js` is in `.gitignore`, so keys never reach GitHub. With no FEC key it falls back to the rate-limited `DEMO_KEY`. The extension will not load without a `config.js`.
+2. Go to `chrome://extensions` and turn on **Developer mode**.
+3. If the Chrome Web Store version of FactFlow is installed, switch it off so only one panel runs.
+4. Click **Load unpacked** and select this folder (the one that contains `manifest.json`).
+5. Open any news page. The panel appears at top right; try the Mitch McConnell chip.
+6. After pulling new code, click the reload arrow on the FactFlow card and refresh the page.
 
 ## Tests and continuous integration
 
